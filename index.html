@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Latency Garden</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: rgba(30, 41, 59, 0.8);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-green: #22c55e;
+            --accent-yellow: #eab308;
+            --accent-red: #ef4444;
+            --btn-bg: #3b82f6;
+            --btn-hover: #2563eb;
+            --btn-disabled: #475569;
+            --transition-speed: 0.3s;
+        }
+
+        body.storm-mode {
+            --bg-color: #020617;
+            --panel-bg: rgba(15, 23, 42, 0.9);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: background-color 1s ease;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 2rem;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .stats-panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(8px);
+            padding: 1.5rem;
+            border-radius: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            min-width: 240px;
+            pointer-events: auto;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            align-items: flex-end;
+            pointer-events: auto;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .stat-label { color: var(--text-secondary); }
+        .stat-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+        /* Button & Rate Limit */
+        #send-btn {
+            background-color: var(--btn-bg);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--transition-speed);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        #send-btn:hover:not(:disabled) {
+            background-color: var(--btn-hover);
+            transform: translateY(-1px);
+        }
+
+        #send-btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        #send-btn:disabled {
+            background-color: var(--btn-disabled);
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        .countdown {
+            font-size: 0.8rem;
+            color: var(--accent-red);
+            height: 1.2rem;
+            text-align: right;
+        }
+
+        /* Toggle Switch */
+        .toggle-container {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            cursor: pointer;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+
+        .switch input { opacity: 0; width: 0; height: 0; }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #475569;
+            transition: .4s;
+            border-radius: 24px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px; width: 18px;
+            left: 3px; bottom: 3px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider { background-color: var(--btn-bg); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* Garden Area */
+        #garden {
+            flex-grow: 1;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            padding: 0 2rem 4rem 2rem;
+            gap: 10px;
+            position: relative;
+            overflow-x: auto;
+            overflow-y: hidden;
+            background: linear-gradient(to bottom, transparent 80%, rgba(0,0,0,0.2) 100%);
+        }
+
+        /* Plant Styles */
+        .plant {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            animation: grow 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            transform-origin: bottom;
+            min-width: 40px;
+        }
+
+        .stem {
+            width: 4px;
+            background: currentColor;
+            border-radius: 2px;
+            position: relative;
+            animation: sway 3s ease-in-out infinite alternate;
+            transform-origin: bottom;
+        }
+
+        .leaf {
+            position: absolute;
+            width: 14px;
+            height: 8px;
+            background: currentColor;
+            border-radius: 50% 50% 0 50%;
+            top: 20%;
+        }
+
+        .leaf.right {
+            left: 4px;
+            border-radius: 50% 50% 50% 0;
+        }
+
+        .leaf.left {
+            right: 4px;
+        }
+
+        .flower {
+            position: absolute;
+            top: -10px;
+            width: 12px;
+            height: 12px;
+            background: currentColor;
+            border-radius: 50%;
+            filter: blur(1px);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        /* Latency-based variations */
+        .plant.healthy { color: var(--accent-green); }
+        .plant.wilted { color: var(--accent-yellow); filter: saturate(0.8); }
+        .plant.failed { color: var(--accent-red); animation: die 2s forwards; }
+
+        @keyframes grow {
+            from { transform: scaleY(0); }
+            to { transform: scaleY(1); }
+        }
+
+        @keyframes sway {
+            from { transform: rotate(-2deg); }
+            to { transform: rotate(2deg); }
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.2); opacity: 1; }
+        }
+
+        @keyframes die {
+            0% { opacity: 1; transform: scaleY(1); }
+            100% { opacity: 0; transform: scaleY(0.5); filter: grayscale(1); }
+        }
+
+        /* Responsive */
+        @media (max-width: 640px) {
+            #ui-layer { flex-direction: column; gap: 1rem; padding: 1rem; }
+            .stats-panel { min-width: 0; width: 100%; }
+            .controls { align-items: stretch; width: 100%; }
+            #garden { padding-bottom: 2rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div class="stats-panel">
+            <h1>Latency Garden</h1>
+            <div class="stat-row">
+                <span class="stat-label">Total Requests</span>
+                <span id="total-count" class="stat-value">0</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Success / Failure</span>
+                <span class="stat-value"><span id="success-count">0</span> / <span id="fail-count">0</span></span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Current Latency</span>
+                <span id="current-latency" class="stat-value">0ms</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Rolling Avg (Last 10)</span>
+                <span id="avg-latency" class="stat-value">0ms</span>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="send-btn">Send Request</button>
+            <div id="countdown" class="countdown"></div>
+            
+            <label class="toggle-container">
+                <span class="stat-label">Storm Mode</span>
+                <div class="switch">
+                    <input type="checkbox" id="storm-toggle">
+                    <span class="slider"></span>
+                </div>
+            </label>
+        </div>
+    </div>
+
+    <div id="garden"></div>
+
+    <script>
+        /**
+         * LATENCY GARDEN - MODULAR VANILLA JAVASCRIPT
+         */
+
+        // --- STATE MANAGEMENT ---
+        const State = {
+            requests: [],
+            total: 0,
+            success: 0,
+            failure: 0,
+            lastLatency: 0,
+            requestTimestamps: [], // For rate limiting
+            stormMode: false,
+
+            addRequest(latency, failed) {
+                this.total++;
+                if (failed) {
+                    this.failure++;
+                } else {
+                    this.success++;
+                    this.lastLatency = latency;
+                    this.requests.push(latency);
+                    if (this.requests.length > 10) this.requests.shift();
+                }
+            },
+
+            getAverageLatency() {
+                if (this.requests.length === 0) return 0;
+                const sum = this.requests.reduce((a, b) => a + b, 0);
+                return Math.round(sum / this.requests.length);
+            }
+        };
+
+        // --- SIMULATION LOGIC ---
+        const Simulation = {
+            async fetch() {
+                const isStorm = State.stormMode;
+                
+                // Random latency: 100ms - 3000ms
+                // Storm mode increases variance (skewing towards higher latency)
+                let min = 100;
+                let max = 3000;
+                
+                if (isStorm) {
+                    min = 500;
+                    max = 5000;
+                }
+
+                const latency = Math.floor(Math.random() * (max - min + 1)) + min;
+                const isFailure = Math.random() < 0.15;
+
+                return new Promise((resolve) => {
+                    setTimeout(() => {
+                        resolve({ latency, failed: isFailure });
+                    }, latency);
+                });
+            }
+        };
+
+        // --- RENDERING ENGINE ---
+        const Renderer = {
+            elements: {
+                total: document.getElementById('total-count'),
+                success: document.getElementById('success-count'),
+                fail: document.getElementById('fail-count'),
+                current: document.getElementById('current-latency'),
+                avg: document.getElementById('avg-latency'),
+                btn: document.getElementById('send-btn'),
+                countdown: document.getElementById('countdown'),
+                garden: document.getElementById('garden'),
+                stormToggle: document.getElementById('storm-toggle')
+            },
+
+            updateStats() {
+                this.elements.total.textContent = State.total;
+                this.elements.success.textContent = State.success;
+                this.elements.fail.textContent = State.failure;
+                this.elements.current.textContent = `${State.lastLatency}ms`;
+                this.elements.avg.textContent = `${State.getAverageLatency()}ms`;
+            },
+
+            createPlant(latency, failed) {
+                const plant = document.createElement('div');
+                plant.className = 'plant';
+
+                if (failed) {
+                    plant.classList.add('failed');
+                    plant.innerHTML = `
+                        <div class="stem" style="height: 30px">
+                            <div class="flower"></div>
+                        </div>
+                    `;
+                    // Remove failed plants after animation
+                    setTimeout(() => plant.remove(), 2000);
+                } else {
+                    // Map latency to height: 100ms (150px) -> 3000ms (40px)
+                    const maxHeight = 150;
+                    const minHeight = 40;
+                    const height = Math.max(minHeight, maxHeight - ((latency - 100) / 2900) * (maxHeight - minHeight));
+                    
+                    const isHealthy = latency < 1000;
+                    plant.classList.add(isHealthy ? 'healthy' : 'wilted');
+                    
+                    plant.innerHTML = `
+                        <div class="stem" style="height: ${height}px">
+                            <div class="leaf left"></div>
+                            <div class="leaf right" style="top: 40%"></div>
+                            <div class="flower"></div>
+                        </div>
+                    `;
+                }
+
+                this.elements.garden.appendChild(plant);
+                // Scroll to the newest plant
+                this.elements.garden.scrollLeft = this.elements.garden.scrollWidth;
+            },
+
+            setRateLimit(secondsRemaining) {
+                if (secondsRemaining > 0) {
+                    this.elements.btn.disabled = true;
+                    this.elements.countdown.textContent = `Rate limited: ${secondsRemaining.toFixed(1)}s`;
+                } else {
+                    this.elements.btn.disabled = false;
+                    this.elements.countdown.textContent = '';
+                }
+            }
+        };
+
+        // --- APPLICATION CONTROLLER ---
+        const App = {
+            init() {
+                this.bindEvents();
+                this.startRateLimitChecker();
+            },
+
+            bindEvents() {
+                Renderer.elements.btn.addEventListener('click', () => this.handleRequest());
+                
+                Renderer.elements.stormToggle.addEventListener('change', (e) => {
+                    State.stormMode = e.target.checked;
+                    document.body.classList.toggle('storm-mode', State.stormMode);
+                });
+            },
+
+            async handleRequest() {
+                if (this.isRateLimited()) return;
+
+                State.requestTimestamps.push(Date.now());
+                
+                // UI feedback
+                Renderer.elements.btn.textContent = 'Requesting...';
+                
+                const result = await Simulation.fetch();
+                
+                State.addRequest(result.latency, result.failed);
+                Renderer.updateStats();
+                Renderer.createPlant(result.latency, result.failed);
+                
+                Renderer.elements.btn.textContent = 'Send Request';
+            },
+
+            isRateLimited() {
+                const now = Date.now();
+                // Keep only timestamps within last 5 seconds
+                State.requestTimestamps = State.requestTimestamps.filter(t => now - t < 5000);
+                return State.requestTimestamps.length >= 4;
+            },
+
+            startRateLimitChecker() {
+                setInterval(() => {
+                    if (this.isRateLimited()) {
+                        const oldest = State.requestTimestamps[0];
+                        const waitTime = Math.max(0, (5000 - (Date.now() - oldest)) / 1000);
+                        Renderer.setRateLimit(waitTime);
+                    } else {
+                        Renderer.setRateLimit(0);
+                    }
+                }, 100);
+            }
+        };
+
+        // Start the app
+        App.init();
+    </script>
+
+    <!-- 
+        ARCHITECTURAL DECISIONS:
+        - Used a Model-View-Controller pattern simplified for a single-page app (State, Simulation, Renderer, App).
+        - CSS-based animations for plants to ensure high performance and smooth visuals without heavy JS overhead.
+        - Rate limiting is handled via a sliding window timestamp queue, checked every 100ms for accurate countdown.
+        - Flexbox garden layout allows for a responsive 'row' of plants that grows horizontally.
+
+        MAPPING VISUALS TO LATENCY:
+        - Height: Inversely proportional to latency. Fast requests (100ms) grow to ~150px, slow ones (3000ms) to ~40px.
+        - Color: Latency < 1000ms is Green (Healthy), > 1000ms is Yellow (Wilted).
+        - State: Failed requests (15%) are Red and play a 'die' animation (scale down and fade out).
+
+        LIMITATION:
+        - The plant growth mapping is linear; in a real network, latency often follows a long-tail distribution where logarithmic mapping might be more visually expressive.
+    -->
+</body>
+</html>
+
