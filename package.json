@@ -1,0 +1,9 @@
+{
+  "name": "latency-garden",
+  "version": "1.0.0",
+  "description": "Latency Garden - Visual demonstration of network latency",
+  "scripts": {
+    "build": "echo 'No build step required - static site'"
+  }
+}
+
